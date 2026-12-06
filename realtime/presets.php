@@ -35,6 +35,26 @@ function rtk_request(string $method, string $url, string $token, ?array $body = 
     return $data;
 }
 
+function rtk_find_meeting_participants(string $api,string $token,string $meetingId,string $customParticipantId): array
+{
+    $matches=[];
+    $perPage=100;
+    for($page=0;$page<50;$page++){
+        $url=$api.'/meetings/'.rawurlencode($meetingId).'/participants?page_no='.$page.'&per_page='.$perPage;
+        $response=rtk_request('GET',$url,$token);
+        $items=$response['data']??[];
+        foreach($items as $participant){
+            if(is_array($participant)&&($participant['custom_participant_id']??'')===$customParticipantId&&!empty($participant['id'])){
+                $matches[]=$participant;
+            }
+        }
+        $total=(int)($response['paging']['total_count']??count($items));
+        $end=(int)($response['paging']['end_offset']??(($page+1)*$perPage));
+        if(!$items||$end>=$total)break;
+    }
+    return $matches;
+}
+
 function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_v2_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
 
 function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen,bool $allowFiles=false): string
