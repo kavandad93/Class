@@ -13,7 +13,7 @@ if($code!==''){
  if($class&&!$error){if($class['expires_at']!==null&&strtotime((string)$class['expires_at'])<=time()){$pdo->prepare("UPDATE classes SET status='expired' WHERE id=? AND status IN ('scheduled','active')")->execute([(int)$class['id']]);$error='زمان ورود به این کلاس تمام شده است.';}elseif(!in_array($class['status'],['scheduled','active'],true))$error='این کلاس دیگر قابل ورود نیست.';}
 }
 if($class&&!$error&&!$user&&(int)($_SESSION['guest_class_id']??0)===(int)$class['id']&&(int)($_SESSION['guest_request_id']??0)>0){
- $q=$pdo->prepare('SELECT status FROM class_guest_requests WHERE id=? AND class_id=? AND guest_key_hash=? LIMIT 1');$q->execute([(int)$_SESSION['guest_request_id'],(int)$class['id'],hash('sha256',(string)($_SESSION['guest_key']??''))]);$state=$q->fetchColumn();$guestPending=$state==='pending';$guestRejected=$state==='rejected';if($guestPending)$info='درخواست ورود ارسال شده؛ منتظر تأیید مدرس بمان.';if($guestRejected)$error='درخواست ورود مهمان رد شد. می‌توانی دوباره درخواست بدهی.';
+ $q=$pdo->prepare('SELECT status FROM class_guest_requests WHERE id=? AND class_id=? AND guest_key_hash=? LIMIT 1');$q->execute([(int)$_SESSION['guest_request_id'],(int)$class['id'],hash('sha256',(string)($_SESSION['guest_key']??''))]);$state=$q->fetchColumn();$guestPending=$state==='pending';$guestRejected=$state==='rejected';if($guestPending)$info='درخواست ورود ارسال شده؛ منتظر تأیید مدرس بمان.';if($guestRejected)$info='درخواست قبلی رد شد؛ در صورت تمایل می‌توانی دوباره درخواست بدهی.';if($state==='approved')redirect('/realtime/?code='.rawurlencode($code));
 }
 if($class&&!$error&&$_SERVER['REQUEST_METHOD']==='POST'){
  try{verify_csrf();$mode=(string)($_POST['join_mode']??'');
