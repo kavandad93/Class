@@ -94,17 +94,17 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
  const handRaised=new Set();let myHandRaised=false;
  const mediaPanel=document.getElementById('mediaTeacherPanel'),mediaStage=document.getElementById('sharedMedia');
  const teacherName=<?=json_encode((string)$class['teacher_name'],JSON_UNESCAPED_UNICODE)?>;
- let mediaPlaylist=[],mediaIndex=-1,mediaStatus='stopped',mediaSignature='',canViewMedia=false;
+ let mediaPlaylist=[],mediaIndex=-1,mediaStatus='stopped',mediaSignature='',canViewMedia=false,mediaBatchLoading=false;
  const mediaControlPrefix='KADAD_MEDIA_CTRL:';
  function renderSharedMedia(){
   const active=canViewMedia&&mediaStatus!=='stopped'&&mediaIndex>=0&&!!mediaPlaylist[mediaIndex];
   if(mediaPanel)mediaPanel.style.display=isManager&&active?'block':'none';
   if(!active){mediaStage.style.display='none';mediaStage.innerHTML='';mediaSignature='';return}
-  const item=mediaPlaylist[mediaIndex],sig=String(item.id||item.link)+'|'+mediaIndex+'|'+mediaStatus;
+  const item=mediaPlaylist[mediaIndex],sig=String(item.id||item.link)+'|'+mediaIndex;
   mediaStage.style.display='block';
   if(sig!==mediaSignature){
    mediaSignature=sig;
-   const html=item.kind==='image'?'<img src="'+esc(item.link)+'" alt="'+esc(item.name)+'">':item.kind==='video'?'<video src="'+esc(item.link)+'" controls playsinline></video>':'<audio src="'+esc(item.link)+'" controls></audio>';
+   const html=item.kind==='image'?'<img src="'+esc(item.link)+'" alt="'+esc(item.name)+'">':item.kind==='video'?'<video src="'+esc(item.link)+'" playsinline></video>':'<audio src="'+esc(item.link)+'"></audio>';
    mediaStage.innerHTML=html+'<div class="media-caption">'+esc(item.name||'مدیای کلاس')+' · '+(mediaIndex+1)+' از '+mediaPlaylist.length+'</div>';
    const player=mediaStage.querySelector('video,audio');
    if(player){player.addEventListener('ended',()=>{if(isManager)mediaAction(mediaIndex+1<mediaPlaylist.length?'next':'stop').catch(e=>setStatus(e.message))},{once:true});if(mediaStatus==='playing')player.play().catch(()=>setStatus('برای شروع پخش، روی دکمه پخش بزن'))}
@@ -124,7 +124,9 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   return null;
  }
  function applyMediaControl(action){
-  if(action==='next'){if(mediaIndex+1<mediaPlaylist.length){mediaIndex++;mediaStatus='playing'}else mediaStatus='stopped'}
+  if(action==='batch-start'){mediaBatchLoading=true;mediaPlaylist=[];mediaIndex=-1;mediaStatus='stopped';}
+  else if(action==='batch-end'){mediaBatchLoading=false;mediaIndex=mediaPlaylist.length?0:-1;mediaStatus=mediaIndex>=0?'playing':'stopped';}
+  else if(action==='next'){if(mediaIndex+1<mediaPlaylist.length){mediaIndex++;mediaStatus='playing'}else mediaStatus='stopped'}
   else if(action==='prev'){mediaIndex=Math.max(0,mediaIndex-1);mediaStatus=mediaPlaylist.length?'playing':'stopped'}
   else if(action==='pause'){if(mediaIndex>=0)mediaStatus='paused'}
   else if(action==='play'){if(mediaIndex>=0)mediaStatus='playing'}
@@ -139,7 +141,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   }
   const item=inferMediaItem(message);if(!item)return;
   if(mediaPlaylist.some(x=>x.id&&x.id===item.id))return;
-  mediaPlaylist.push(item);mediaIndex=mediaPlaylist.length-1;mediaStatus='playing';renderSharedMedia();
+  mediaPlaylist.push(item);if(!mediaBatchLoading){mediaIndex=mediaPlaylist.length-1;mediaStatus='playing'}renderSharedMedia();
  }
  async function loadMediaHistory(){
   try{const messages=await meeting.chat.fetchPublicMessages({timestamp:Date.now(),limit:100,direction:'before'});(messages||[]).slice().sort((a,b)=>(a.timeMs||0)-(b.timeMs||0)).forEach(handleMediaChat)}catch(e){}
@@ -148,10 +150,13 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   if(!isManager)return;
   if(action==='upload'){
    const selected=Array.from(files||[]);if(!selected.length)throw new Error('فایلی انتخاب نشده است');if(selected.length>10)throw new Error('در هر نوبت حداکثر ۱۰ فایل انتخاب کن');
-   for(const file of selected){
-    if(file.type==='image/png'||file.type==='image/jpeg'||file.type==='image/gif')await meeting.chat.sendImageMessage(file);
-    else await meeting.chat.sendFileMessage(file);
-   }
+   await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action:'batch-start'}));
+   try{
+    for(const file of selected){
+     if(file.type==='image/png'||file.type==='image/jpeg'||file.type==='image/gif')await meeting.chat.sendImageMessage(file);
+     else await meeting.chat.sendFileMessage(file);
+    }
+   }finally{await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action:'batch-end'}))}
    setStatus('فایل‌ها از طریق فضای اشتراک RealtimeKit برای اعضای کلاس فرستاده شدند');return;
   }
   await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action}));
