@@ -8,6 +8,7 @@ $user=require_auth();$pdo=db();
 try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0');}catch(Throwable $e){}
 try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN permission_version BIGINT UNSIGNED NOT NULL DEFAULT 1');}catch(Throwable $e){}
 ensure_guest_tables($pdo);
+$requestStartedAt=microtime(true);
 $classId=(int)($_POST['class_id']??$_GET['class_id']??0);
 $key=trim((string)($_POST['participant_key']??$_GET['participant_key']??''));
 if($classId<1||!preg_match('/^(user|guest):[1-9][0-9]{0,18}$/',$key)){http_response_code(400);echo json_encode(['error'=>'شناسه نامعتبر است'],JSON_UNESCAPED_UNICODE);exit;}
@@ -30,10 +31,32 @@ try{
  if(!empty($class['realtime_meeting_id'])){
   [$accountId,$appId,$apiToken]=rtk_api_config();
   $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
+  $presetStartedAt=microtime(true);
   $preset=rtk_ensure_permission_preset($api,$apiToken,$flags['audio'],$flags['video'],$flags['screen_share'],false);
+  $presetElapsedMs=(int)round((microtime(true)-$presetStartedAt)*1000);
+  $participantStartedAt=microtime(true);
   $rtkKey='kadad-'.($guest?'guest-':'user-').$targetId;
   $updatedCount=rtk_apply_participant_preset($api,$apiToken,(string)$class['realtime_meeting_id'],$rtkKey,$preset);
+  $participantElapsedMs=(int)round((microtime(true)-$participantStartedAt)*1000);
+  error_log('[KADAD-PERF] participant_permissions preset_ms='.$presetElapsedMs.' participant_ms='.$participantElapsedMs.' total_ms='.(int)round((microtime(true)-$requestStartedAt)*1000));
  }
  $pdo->commit();
  echo json_encode(['ok'=>true,'user_id'=>$targetId,'participant_updated'=>$updatedCount>0,'permissions'=>['audio'=>(bool)$flags['audio'],'video'=>(bool)$flags['video'],'screen_share'=>(bool)$flags['screen_share'],'media'=>(bool)$flags['media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
-}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();if(http_response_code()<400)http_response_code(500);echo json_encode(['error'=>$e instanceof InvalidArgumentException?$e->getMessage():'تغییر مجوز انجام نشد','detail'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
+}catch(Throwable $e){
+ if($pdo->inTransaction())$pdo->rollBack();
+ $message='تغییر مجوز انجام نشد. دوباره تلاش کنید.';
+ $errorCode='KADAD-99';
+ if($e instanceof PDOException){
+  $sqlState=(string)$e->getCode();
+  if($sqlState==='42S02'||$sqlState==='42S22'){$errorCode='KADAD-82';$message='ساختار پایگاه داده آماده نیست. با پشتیبانی تماس بگیرید.';}
+  else{$errorCode='KADAD-81';$message='ارتباط با پایگاه داده برقرار نشد. دوباره تلاش کنید.';}
+ }elseif($e instanceof InvalidArgumentException){
+  $errorCode='KADAD-84';$message='درخواست تغییر مجوز معتبر نیست.';
+ }elseif(stripos($e->getMessage(),'realtimekit')!==false||stripos($e->getMessage(),'cloudflare')!==false){
+  $errorCode='KADAD-83';$message='سرویس کلاس پاسخ نداد. چند لحظه دیگر تلاش کنید.';
+ }
+ $elapsedMs=(int)round((microtime(true)-$requestStartedAt)*1000);
+ error_log('[KADAD '.$errorCode.'] participant_permissions class='.$classId.' participant='.$key.' elapsed_ms='.$elapsedMs.' exception='.get_class($e).' message='.$e->getMessage());
+ if(http_response_code()<400)http_response_code(500);
+ echo json_encode(['ok'=>false,'error'=>$message,'code'=>$errorCode],JSON_UNESCAPED_UNICODE);
+}
