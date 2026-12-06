@@ -39,7 +39,7 @@ function rtk_find_meeting_participants(string $api,string $token,string $meeting
 {
     $matches=[];
     $perPage=100;
-    for($page=0;$page<50;$page++){
+    for($page=1;$page<=50;$page++){
         $url=$api.'/meetings/'.rawurlencode($meetingId).'/participants?page_no='.$page.'&per_page='.$perPage;
         $response=rtk_request('GET',$url,$token);
         $items=$response['data']??[];
@@ -49,7 +49,7 @@ function rtk_find_meeting_participants(string $api,string $token,string $meeting
             }
         }
         $total=(int)($response['paging']['total_count']??count($items));
-        $end=(int)($response['paging']['end_offset']??(($page+1)*$perPage));
+        $end=(int)($response['paging']['end_offset']??($page*$perPage));
         if(!$items||$end>=$total)break;
     }
     return $matches;
