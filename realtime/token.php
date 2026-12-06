@@ -45,8 +45,5 @@ try{
  $body=['custom_participant_id'=>$participantKey,'preset_name'=>$presetName,'name'=>$participantName];
  $data=rtk_request('POST',$api.'/meetings/'.rawurlencode($meetingId).'/participants',$apiToken,$body);$token=(string)($data['data']['token']??'');$participantId=(string)($data['data']['id']??'');
  if($token==='')throw new RuntimeException('توکن RealtimeKit دریافت نشد.');
- if(!$isTeacher&&!$guest&&$participantId!==''){
-  $pdo->prepare('UPDATE class_participants SET updated_at=NOW() WHERE class_id=? AND user_id=?')->execute([$classId,$user['id']]);
- }
- echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permission_revision'=>$permissionRevision,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
+  echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permission_revision'=>$permissionRevision,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
 }catch(Throwable $e){http_response_code(400);echo json_encode(['ok'=>false,'error'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
