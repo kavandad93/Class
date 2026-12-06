@@ -5,6 +5,7 @@ require_once __DIR__ . '/../includes/guest.php';
 header('Content-Type: application/json; charset=utf-8');
 
 $pdo = db();
+ensure_guest_tables($pdo);
 $classId = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 if ($classId < 1) {
     http_response_code(400);
@@ -12,7 +13,7 @@ if ($classId < 1) {
     exit;
 }
 
-$q = $pdo->prepare('SELECT id, teacher_id, show_chat FROM classes WHERE id=? LIMIT 1');
+$q = $pdo->prepare('SELECT id, teacher_id FROM classes WHERE id=? LIMIT 1');
 $q->execute([$classId]);
 $class = $q->fetch();
 if (!$class) {
@@ -20,10 +21,14 @@ if (!$class) {
     echo json_encode(['error' => 'کلاس پیدا نشد'], JSON_UNESCAPED_UNICODE);
     exit;
 }
-if (array_key_exists('show_chat', $class) && !(bool)$class['show_chat']) {
+if ((bool)$pdo->query("SHOW COLUMNS FROM classes LIKE 'show_chat'")->fetch()) {
+    $show = $pdo->prepare('SELECT show_chat FROM classes WHERE id=? LIMIT 1');
+    $show->execute([$classId]);
+    if (!(bool)$show->fetchColumn()) {
     http_response_code(403);
     echo json_encode(['error' => 'چت این کلاس توسط مدرس غیرفعال شده است'], JSON_UNESCAPED_UNICODE);
     exit;
+    }
 }
 
 $user = current_user();
