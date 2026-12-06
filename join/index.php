@@ -94,7 +94,8 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
  const handRaised=new Set();let myHandRaised=false;
  const mediaPanel=document.getElementById('mediaTeacherPanel'),mediaStage=document.getElementById('sharedMedia');
  const mediaManagerNames=<?=json_encode(array_values(array_unique(array_filter([(string)$class['teacher_name'],(string)($isManager?($user['name']??''):'')]))),JSON_UNESCAPED_UNICODE)?>;
- let mediaPlaylist=[],mediaIndex=-1,mediaStatus='stopped',mediaSignature='',canViewMedia=false,mediaBatchLoading=false;
+ const mediaManagerNameSet=new Set(mediaManagerNames.map(x=>String(x).trim().toLocaleLowerCase()));
+ let mediaPlaylist=[],mediaIndex=-1,mediaStatus='stopped',mediaSignature='',canViewMedia=false,mediaBatchLoading=false,mediaHistoryLoading=false;
  const mediaControlPrefix='KADAD_MEDIA_CTRL:';
  function renderSharedMedia(){
   const active=canViewMedia&&mediaStatus!=='stopped'&&mediaIndex>=0&&!!mediaPlaylist[mediaIndex];
@@ -104,24 +105,48 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   mediaStage.style.display='block';
   if(sig!==mediaSignature){
    mediaSignature=sig;
-   const html=item.kind==='image'?'<img src="'+esc(item.link)+'" alt="'+esc(item.name)+'">':item.kind==='video'?'<video src="'+esc(item.link)+'" playsinline></video>':'<audio src="'+esc(item.link)+'"></audio>';
+   const html=item.kind==='image'?'<img src="'+esc(item.link)+'" alt="'+esc(item.name)+'">':item.kind==='video'?'<video src="'+esc(item.link)+'" controls playsinline preload="metadata"></video>':'<audio src="'+esc(item.link)+'" controls preload="metadata"></audio>';
    mediaStage.innerHTML=html+'<div class="media-caption">'+esc(item.name||'مدیای کلاس')+' · '+(mediaIndex+1)+' از '+mediaPlaylist.length+'</div>';
    const player=mediaStage.querySelector('video,audio');
-   if(player){player.addEventListener('ended',()=>{if(isManager)mediaAction(mediaIndex+1<mediaPlaylist.length?'next':'stop').catch(e=>setStatus(e.message))},{once:true});if(mediaStatus==='playing')player.play().catch(()=>setStatus('برای شروع پخش، روی دکمه پخش بزن'))}
+   if(player){
+    player.addEventListener('ended',()=>{if(isManager)mediaAction(mediaIndex+1<mediaPlaylist.length?'next':'stop').catch(e=>setStatus('خطای پخش: '+(e.message||e)))},{once:true});
+    player.addEventListener('error',()=>setStatus('مرورگر نتوانست فایل مدیا را باز کند؛ فرمت یا لینک فایل را بررسی کن'));
+   }
   }
   const player=mediaStage.querySelector('video,audio');
   if(player&&mediaStatus==='paused')player.pause();
-  if(player&&mediaStatus==='playing'&&player.paused)player.play().catch(()=>{});
+  if(player&&mediaStatus==='playing'&&player.paused)player.play().catch(()=>setStatus('پخش خودکار مسدود شد؛ دکمه پخش روی خود مدیا را بزن'));
  }
- function inferMediaItem(m){
-  if(!m||!mediaManagerNames.includes(m.displayName)||!m.link)return null;
-  const type=String(m.type||'').toLowerCase(),name=String(m.name||'تصویر کلاس'),ext=(name.split('.').pop()||'').toLowerCase();
-  if(type==='image')return{id:m.id,link:m.link,name,kind:'image'};
-  if(type!=='file')return null;
-  if(['jpg','jpeg','png','gif','webp'].includes(ext))return{id:m.id,link:m.link,name,kind:'image'};
-  if(['mp3','m4a','ogg','wav','oga'].includes(ext))return{id:m.id,link:m.link,name,kind:'audio'};
-  if(['mp4','webm','ogv','ogg','mov'].includes(ext))return{id:m.id,link:m.link,name,kind:'video'};
-  return null;
+ function mediaKind(item){
+  const name=String(item?.name||'').toLowerCase(),mime=String(item?.type||'').toLowerCase();
+  const ext=(name.split('.').pop()||'').split('?')[0];
+  if(mime.startsWith('image/'))return 'image';
+  if(mime.startsWith('audio/'))return 'audio';
+  if(mime.startsWith('video/'))return 'video';
+  if(['png','jpg','jpeg','gif','webp','avif'].includes(ext))return 'image';
+  if(['mp3','m4a','aac','ogg','oga','wav','flac'].includes(ext))return 'audio';
+  if(['mp4','webm','ogv','mov','m4v'].includes(ext))return 'video';
+  return '';
+ }
+ function inferMediaItems(message){
+  if(!message)return [];
+  const type=String(message.type||'').toLowerCase(),items=[];
+  if((type==='image'||type==='file')&&message.link){
+   const kind=type==='image'?'image':mediaKind(message);
+   if(kind)items.push({id:message.id,link:message.link,name:message.name||(kind==='image'?'تصویر کلاس':'مدیای کلاس'),kind});
+  }
+  if(type==='custom'){
+   for(const [group,kind] of [['images','image'],['videos','video'],['files','']]){
+    for(const item of (Array.isArray(message[group])?message[group]:[])){
+     const resolved=kind||mediaKind(item);
+     if(item?.link&&resolved)items.push({id:String(message.id||'')+':'+group+':'+items.length,link:item.link,name:item.name||'مدیای کلاس',kind:resolved});
+    }
+   }
+  }
+  return items;
+ }
+ function isManagerChatMessage(message){
+  return mediaManagerNameSet.has(String(message?.displayName||'').trim().toLocaleLowerCase());
  }
  function applyMediaControl(action){
   if(action==='batch-start'){mediaBatchLoading=true;mediaPlaylist=[];mediaIndex=-1;mediaStatus='stopped';}
@@ -133,33 +158,61 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   else if(action==='stop')mediaStatus='stopped';
   renderSharedMedia();
  }
- function handleMediaChat(message){
-  if(!message||!mediaManagerNames.includes(message.displayName))return;
+ function handleMediaChat(message,fromHistory=false){
+  if(!message)return;
+  const ownMessage=!fromHistory&&meeting?.self?.userId&&String(message.userId)===String(meeting.self.userId);
   if(String(message.type||'').toLowerCase()==='text'&&String(message.message||'').startsWith(mediaControlPrefix)){
-   try{const data=JSON.parse(String(message.message).slice(mediaControlPrefix.length));applyMediaControl(String(data.action||''))}catch(e){}
+   if(isManagerChatMessage(message)&&!ownMessage){
+    try{const data=JSON.parse(String(message.message).slice(mediaControlPrefix.length));applyMediaControl(String(data.action||''))}catch(e){}
+   }
    return;
   }
-  const item=inferMediaItem(message);if(!item)return;
-  if(mediaPlaylist.some(x=>x.id&&x.id===item.id))return;
-  mediaPlaylist.push(item);if(!mediaBatchLoading){mediaIndex=mediaPlaylist.length-1;mediaStatus='playing'}renderSharedMedia();
+  if(ownMessage)return;
+  // Only the teacher preset can send public files, so file messages are the media source.
+  for(const item of inferMediaItems(message)){
+   if(mediaPlaylist.some(x=>x.id&&x.id===item.id))continue;
+   mediaPlaylist.push(item);
+   if(!mediaBatchLoading){mediaIndex=mediaPlaylist.length-1;mediaStatus='playing'}
+  }
+  renderSharedMedia();
  }
  async function loadMediaHistory(){
-  try{const messages=await meeting.chat.fetchPublicMessages({timestamp:Date.now(),limit:100,direction:'before'});(messages||[]).slice().sort((a,b)=>(a.timeMs||0)-(b.timeMs||0)).forEach(handleMediaChat)}catch(e){}
+  if(mediaHistoryLoading||!meeting)return;
+  mediaHistoryLoading=true;
+  try{
+   const messages=await meeting.chat.fetchPublicMessages({timestamp:Date.now(),limit:100,direction:'before'});
+   mediaPlaylist=[];mediaIndex=-1;mediaStatus='stopped';mediaBatchLoading=false;mediaSignature='';
+   (messages||[]).slice().sort((a,b)=>(a.timeMs||0)-(b.timeMs||0)).forEach(m=>handleMediaChat(m,true));
+   renderSharedMedia();
+  }catch(e){setStatus('دریافت فهرست مدیا ناموفق بود: '+(e.message||e))}
+  finally{mediaHistoryLoading=false}
+ }
+ async function sendMediaControl(action){
+  await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action}));
+  applyMediaControl(action);
  }
  async function mediaAction(action,files){
   if(!isManager)return;
   if(action==='upload'){
-   const selected=Array.from(files||[]);if(!selected.length)throw new Error('فایلی انتخاب نشده است');if(selected.length>10)throw new Error('در هر نوبت حداکثر ۱۰ فایل انتخاب کن');
+   const selected=Array.from(files||[]);
+   if(!selected.length)throw new Error('فایلی انتخاب نشده است');
+   if(selected.length>10)throw new Error('در هر نوبت حداکثر ۱۰ فایل انتخاب کن');
    await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action:'batch-start'}));
+   applyMediaControl('batch-start');
    try{
     for(const file of selected){
-     if(file.type==='image/png'||file.type==='image/jpeg'||file.type==='image/gif')await meeting.chat.sendImageMessage(file);
+     if(['image/png','image/jpeg','image/gif'].includes(file.type))await meeting.chat.sendImageMessage(file);
      else await meeting.chat.sendFileMessage(file);
     }
-   }finally{await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action:'batch-end'}))}
-   setStatus('فایل‌ها از طریق فضای اشتراک RealtimeKit برای اعضای کلاس فرستاده شدند');return;
+   }finally{
+    await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action:'batch-end'}));
+    applyMediaControl('batch-end');
+   }
+   await loadMediaHistory();
+   setStatus('فایل‌ها از طریق اشتراک فایل RealtimeKit ارسال شدند');
+   return;
   }
-  await meeting.chat.sendTextMessage(mediaControlPrefix+JSON.stringify({action}));
+  await sendMediaControl(action);
  }
  if(isManager){
   const mediaFiles=document.getElementById('mediaFiles');
@@ -167,7 +220,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   document.getElementById('mediaUpload').onclick=()=>mediaFiles.click();
   document.getElementById('mediaPick')?.addEventListener('click',()=>mediaFiles.click());
   mediaFiles.addEventListener('change',uploadSelected);
-  [['mediaPrev','prev'],['mediaNext','next'],['mediaPause','pause'],['mediaPlay','play'],['mediaStop','stop']].forEach(([id,action])=>document.getElementById(id).addEventListener('click',()=>mediaAction(action).catch(e=>setStatus(e.message))));
+  [['mediaPrev','prev'],['mediaNext','next'],['mediaPause','pause'],['mediaPlay','play'],['mediaStop','stop']].forEach(([id,action])=>document.getElementById(id).addEventListener('click',()=>mediaAction(action).catch(e=>setStatus('خطای مدیا: '+(e.message||e)))));
  }
 
  
