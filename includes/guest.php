@@ -22,6 +22,10 @@ function ensure_guest_tables(PDO $pdo): void
         KEY idx_guest_class_status (class_id, status, requested_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
 
+    foreach (['can_audio','can_video','can_screen_share','can_media'] as $column) {
+        try { $pdo->exec('ALTER TABLE class_guest_requests ADD COLUMN '.$column.' TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $e) {}
+    }
+
     $pdo->exec("CREATE TABLE IF NOT EXISTS class_guest_messages (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
         class_id BIGINT UNSIGNED NOT NULL,
