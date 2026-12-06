@@ -23,21 +23,17 @@ try{
  if($_SERVER['REQUEST_METHOD']==='GET'){echo json_encode(['user'=>['id'=>$targetId,'name'=>$target['name']],'permissions'=>$permissions],JSON_UNESCAPED_UNICODE);exit;}
  verify_csrf();$permission=(string)($_POST['permission']??'');if(!in_array($permission,['audio','video','screen_share','media'],true))throw new InvalidArgumentException('مجوز نامعتبر است');
  $flags=['audio'=>(int)$target['can_audio'],'video'=>(int)$target['can_video'],'screen_share'=>(int)$target['can_screen_share'],'media'=>(int)$target['can_media']];$flags[$permission]=!empty($_POST['value'])?1:0;
+ $pdo->beginTransaction();
  if($guest){$pdo->prepare('UPDATE class_guest_requests SET can_audio=?,can_video=?,can_screen_share=?,can_media=?,permissions_updated_at=NOW(),permission_version=permission_version+1 WHERE id=? AND class_id=?')->execute([$flags['audio'],$flags['video'],$flags['screen_share'],$flags['media'],$targetId,$classId]);}
  else{$pdo->prepare('UPDATE class_participants SET can_audio=?,can_video=?,can_screen_share=?,can_media=?,updated_at=NOW(),permission_version=permission_version+1 WHERE class_id=? AND user_id=?')->execute([$flags['audio'],$flags['video'],$flags['screen_share'],$flags['media'],$classId,$targetId]);}
+ $updatedCount=0;
  if(!empty($class['realtime_meeting_id'])){
-  // PATCH the participant's preset directly. The version counter makes the
-  // browser reload and rejoin with a freshly returned token after this succeeds.
   [$accountId,$appId,$apiToken]=rtk_api_config();
   $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
   $preset=rtk_ensure_permission_preset($api,$apiToken,$flags['audio'],$flags['video'],$flags['screen_share'],false);
   $rtkKey='kadad-'.($guest?'guest-':'user-').$targetId;
-  $matches=rtk_find_meeting_participants($api,$apiToken,(string)$class['realtime_meeting_id'],$rtkKey);
-  foreach($matches as $p){
-   if(is_array($p)&&($p['custom_participant_id']??'')===$rtkKey&&!empty($p['id'])){
-    rtk_request('PATCH',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants/'.rawurlencode((string)$p['id']),$apiToken,['preset_name'=>$preset]);
-   }
-  }
+  $updatedCount=rtk_apply_participant_preset($api,$apiToken,(string)$class['realtime_meeting_id'],$rtkKey,$preset);
  }
- echo json_encode(['ok'=>true,'user_id'=>$targetId,'permissions'=>['audio'=>(bool)$flags['audio'],'video'=>(bool)$flags['video'],'screen_share'=>(bool)$flags['screen_share'],'media'=>(bool)$flags['media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
-}catch(Throwable $e){if(http_response_code()<400)http_response_code(500);echo json_encode(['error'=>$e instanceof InvalidArgumentException?$e->getMessage():'تغییر مجوز انجام نشد','detail'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
+ $pdo->commit();
+ echo json_encode(['ok'=>true,'user_id'=>$targetId,'participant_updated'=>$updatedCount>0,'permissions'=>['audio'=>(bool)$flags['audio'],'video'=>(bool)$flags['video'],'screen_share'=>(bool)$flags['screen_share'],'media'=>(bool)$flags['media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
+}catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();if(http_response_code()<400)http_response_code(500);echo json_encode(['error'=>$e instanceof InvalidArgumentException?$e->getMessage():'تغییر مجوز انجام نشد','detail'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
