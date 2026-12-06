@@ -15,7 +15,7 @@ try{
  $q=$pdo->prepare('SELECT id,teacher_id,realtime_meeting_id FROM classes WHERE id=? LIMIT 1');$q->execute([$classId]);$class=$q->fetch();
  if(!$class)throw new RuntimeException('کلاس پیدا نشد');
  if($user['role']!=='admin'&&(int)$class['teacher_id']!==(int)$user['id']){http_response_code(403);throw new RuntimeException('فقط مدرس یا مدیر می‌تواند مجوزها را تغییر دهد');}
- $guest=str_starts_with($key,'guest:');$targetId=(int)substr($key,strpos($key,':')+1);
+ $guest=strpos($key,'guest:')===0;$targetId=(int)substr($key,strpos($key,':')+1);
  if($guest){$q=$pdo->prepare("SELECT id,guest_name AS name,can_audio,can_video,can_screen_share,can_media,status FROM class_guest_requests WHERE id=? AND class_id=? AND status='approved' LIMIT 1");$q->execute([$targetId,$classId]);$target=$q->fetch();}
  else{$q=$pdo->prepare("SELECT cp.user_id AS id,u.name,cp.role,cp.can_audio,cp.can_video,cp.can_screen_share,cp.can_media FROM class_participants cp JOIN users u ON u.id=cp.user_id WHERE cp.class_id=? AND cp.user_id=? AND cp.left_at IS NULL LIMIT 1");$q->execute([$classId,$targetId]);$target=$q->fetch();if($target&&$target['role']!=='student')throw new RuntimeException('مجوزهای مدرس قابل تغییر نیست');}
  if(!$target)throw new RuntimeException('شرکت‌کننده پیدا نشد');
