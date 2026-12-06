@@ -3,7 +3,7 @@
 > **A modern online classroom platform by Kadad** — built for online classes, real-time communication, and collaborative learning.
 
 <p align="center">
-  <a href="https://class.kadad.ir"><img src="https://img.shields.io/badge/Live%20Project-class.kadad.ir-111827?style=for-the-badge" alt="Live Project"></a>
+  <a href="https://class.wnat.ir"><img src="https://img.shields.io/badge/Live%20Project-class.wnat.ir-111827?style=for-the-badge" alt="Live Project"></a>
   <img src="https://img.shields.io/badge/Release-V1.0.1-2563eb?style=for-the-badge" alt="Version">
   <img src="https://img.shields.io/badge/License-MIT-16a34a?style=for-the-badge" alt="MIT License">
 </p>
