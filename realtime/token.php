@@ -21,12 +21,13 @@ try{
  if(!in_array($class['status'],['scheduled','active'],true))throw new RuntimeException('این کلاس قابل ورود نیست.');
  if(!$user){ensure_guest_tables($pdo);$guest=current_guest_request($pdo,$classId);if(!$guest)throw new RuntimeException('درخواست مهمان تأیید نشده یا اعتبار آن تمام شده است.');}
  $isTeacher=$user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin');$allowed=(bool)$guest;$permissionRevision='';$media=['can_audio'=>0,'can_video'=>0,'can_screen_share'=>0,'can_media'=>0];
- if($guest){$q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,permissions_updated_at FROM class_guest_requests WHERE id=? AND class_id=? LIMIT 1');$q->execute([(int)$guest['id'],$classId]);$gp=$q->fetch();if($gp){$media=['can_audio'=>(int)$gp['can_audio'],'can_video'=>(int)$gp['can_video'],'can_screen_share'=>(int)$gp['can_screen_share'],'can_media'=>(int)$gp['can_media']];$permissionRevision=(string)($gp['permissions_updated_at']??'');}}
+ if($guest){$q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,permission_version FROM class_guest_requests WHERE id=? AND class_id=? LIMIT 1');$q->execute([(int)$guest['id'],$classId]);$gp=$q->fetch();if($gp){$media=['can_audio'=>(int)$gp['can_audio'],'can_video'=>(int)$gp['can_video'],'can_screen_share'=>(int)$gp['can_screen_share'],'can_media'=>(int)$gp['can_media']];$permissionRevision=(string)($gp['permission_version']??'1');}}
  if($isTeacher){$allowed=true;$media=['can_audio'=>1,'can_video'=>1,'can_screen_share'=>1,'can_media'=>1];}elseif($user){
   try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0');}catch(Throwable $e){}
-  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,updated_at FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
-  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];$permissionRevision=(string)$cp['updated_at'];}
-  if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();}
+  try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN permission_version BIGINT UNSIGNED NOT NULL DEFAULT 1');}catch(Throwable $e){}
+  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,permission_version FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
+  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];$permissionRevision=(string)($cp['permission_version']??'1');}
+  if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();if($allowed)$permissionRevision='1';}
  }
  if(!$allowed)throw new RuntimeException('دسترسی شما به این کلاس تأیید نشده است.');
  [$accountId,$appId,$apiToken]=rtk_api_config();$api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
@@ -42,8 +43,18 @@ try{
  }
  $participantKey=$guest?'kadad-guest-'.$guest['id']:'kadad-user-'.$user['id'];
  $participantName=$guest?(string)$guest['guest_name']:(string)$user['name'];
- $body=['custom_participant_id'=>$participantKey,'preset_name'=>$presetName,'name'=>$participantName];
- $data=rtk_request('POST',$api.'/meetings/'.rawurlencode($meetingId).'/participants',$apiToken,$body);$token=(string)($data['data']['token']??'');$participantId=(string)($data['data']['id']??'');
+ $matches=rtk_find_meeting_participants($api,$apiToken,$meetingId,$participantKey);
+ $token='';
+ if($matches){
+  foreach($matches as $existing){
+   $updated=rtk_request('PATCH',$api.'/meetings/'.rawurlencode($meetingId).'/participants/'.rawurlencode((string)$existing['id']),$apiToken,['preset_name'=>$presetName,'name'=>$participantName]);
+   if($token===''&&!empty($updated['data']['token']))$token=(string)$updated['data']['token'];
+  }
+ }else{
+  $body=['custom_participant_id'=>$participantKey,'preset_name'=>$presetName,'name'=>$participantName];
+  $created=rtk_request('POST',$api.'/meetings/'.rawurlencode($meetingId).'/participants',$apiToken,$body);
+  $token=(string)($created['data']['token']??'');
+ }
  if($token==='')throw new RuntimeException('توکن RealtimeKit دریافت نشد.');
   echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permission_revision'=>$permissionRevision,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
 }catch(Throwable $e){http_response_code(400);echo json_encode(['ok'=>false,'error'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}

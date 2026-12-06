@@ -27,6 +27,7 @@ function ensure_guest_tables(PDO $pdo): void
     }
 
     try { $pdo->exec('ALTER TABLE class_guest_requests ADD COLUMN permissions_updated_at DATETIME NULL'); } catch (Throwable $e) {}
+    try { $pdo->exec('ALTER TABLE class_guest_requests ADD COLUMN permission_version BIGINT UNSIGNED NOT NULL DEFAULT 1'); } catch (Throwable $e) {}
 
     $pdo->exec("CREATE TABLE IF NOT EXISTS class_guest_messages (
         id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
