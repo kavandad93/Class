@@ -27,7 +27,8 @@ function rtk_request(string $method, string $url, string $token, ?array $body = 
     if ($raw === false) throw new RuntimeException('ارتباط با Cloudflare برقرار نشد: '.$err);
     $data = json_decode($raw, true);
     if ($status < 200 || $status >= 300 || !is_array($data) || ($data['success'] ?? false) !== true) {
-        $parts=[]; foreach (($data['errors']??[]) as $e) if(is_array($e)&&!empty($e['message'])) $parts[]=(isset($e['code'])?'['.$e['code'].'] ':'').(string)$e['message'];
+        $parts=[]; $apiErrors=$data['errors']??($data['error']['details']??[]); foreach ($apiErrors as $e) if(is_array($e)&&!empty($e['message'])) $parts[]=(isset($e['field'])?(string)$e['field'].': ':'').(isset($e['code'])?'['.$e['code'].'] ':'').(string)$e['message'];
+        if(!$parts&&is_array($data)&&isset($data['error']['message']))$parts[]=(string)$data['error']['message'];
         if(!$parts&&is_array($data)&&isset($data['message']))$parts[]=(string)$data['message'];
         $detail=$parts?implode(' | ',$parts):trim((string)$raw); if($detail==='')$detail='پاسخ خالی از Cloudflare دریافت شد.'; if(mb_strlen($detail)>1200)$detail=mb_substr($detail,0,1200).'…';
         $path=parse_url($url,PHP_URL_PATH)?:''; throw new RuntimeException('RealtimeKit HTTP '.$status.' — '.$method.' '.$path.' — '.$detail);
@@ -55,7 +56,7 @@ function rtk_find_meeting_participants(string $api,string $token,string $meeting
     return $matches;
 }
 
-function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_v2_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
+function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_v3_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
 
 function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen,bool $allowFiles=false): string
 {
@@ -123,4 +124,18 @@ function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $
     ];
     rtk_request('POST',$api.'/presets',$token,$body);
     return $name;
+}
+
+function rtk_apply_participant_preset(string $api,string $token,string $meetingId,string $customParticipantId,string $presetName): int
+{
+    $matches=rtk_find_meeting_participants($api,$token,$meetingId,$customParticipantId);
+    $updatedCount=0;
+    foreach($matches as $participant){
+        if(!is_array($participant)||($participant['custom_participant_id']??'')!==$customParticipantId||empty($participant['id']))continue;
+        $updated=rtk_request('PATCH',$api.'/meetings/'.rawurlencode($meetingId).'/participants/'.rawurlencode((string)$participant['id']),$token,['preset_name'=>$presetName]);
+        $applied=(string)($updated['data']['preset_name']??'');
+        if($applied!==$presetName)throw new RuntimeException('Cloudflare تأیید نکرد که مجوزهای جدید روی شرکت‌کننده اعمال شده‌اند.');
+        $updatedCount++;
+    }
+    return $updatedCount;
 }
