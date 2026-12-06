@@ -93,7 +93,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
  function participantPermissionKey(p){return participantHandKey(p)}
  const handRaised=new Set();let myHandRaised=false;
  const mediaPanel=document.getElementById('mediaTeacherPanel'),mediaStage=document.getElementById('sharedMedia');
- const teacherName=<?=json_encode((string)$class['teacher_name'],JSON_UNESCAPED_UNICODE)?>;
+ const mediaManagerNames=<?=json_encode(array_values(array_unique(array_filter([(string)$class['teacher_name'],(string)($isManager?($user['name']??''):'')]))),JSON_UNESCAPED_UNICODE)?>;
  let mediaPlaylist=[],mediaIndex=-1,mediaStatus='stopped',mediaSignature='',canViewMedia=false,mediaBatchLoading=false;
  const mediaControlPrefix='KADAD_MEDIA_CTRL:';
  function renderSharedMedia(){
@@ -114,7 +114,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   if(player&&mediaStatus==='playing'&&player.paused)player.play().catch(()=>{});
  }
  function inferMediaItem(m){
-  if(!m||m.displayName!==teacherName||!m.link)return null;
+  if(!m||!mediaManagerNames.includes(m.displayName)||!m.link)return null;
   const type=String(m.type||'').toLowerCase(),name=String(m.name||'تصویر کلاس'),ext=(name.split('.').pop()||'').toLowerCase();
   if(type==='image')return{id:m.id,link:m.link,name,kind:'image'};
   if(type!=='file')return null;
@@ -134,7 +134,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
   renderSharedMedia();
  }
  function handleMediaChat(message){
-  if(!message||message.displayName!==teacherName)return;
+  if(!message||!mediaManagerNames.includes(message.displayName))return;
   if(String(message.type||'').toLowerCase()==='text'&&String(message.message||'').startsWith(mediaControlPrefix)){
    try{const data=JSON.parse(String(message.message).slice(mediaControlPrefix.length));applyMediaControl(String(data.action||''))}catch(e){}
    return;
