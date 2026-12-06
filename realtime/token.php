@@ -20,12 +20,12 @@ try{
  if($class['expires_at']!==null&&strtotime((string)$class['expires_at'])<=time())throw new RuntimeException('زمان کلاس تمام شده است.');
  if(!in_array($class['status'],['scheduled','active'],true))throw new RuntimeException('این کلاس قابل ورود نیست.');
  if(!$user){ensure_guest_tables($pdo);$guest=current_guest_request($pdo,$classId);if(!$guest)throw new RuntimeException('درخواست مهمان تأیید نشده یا اعتبار آن تمام شده است.');}
- $isTeacher=$user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin');$allowed=(bool)$guest;$media=['can_audio'=>0,'can_video'=>0,'can_screen_share'=>0,'can_media'=>0];
- if($guest){$q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media FROM class_guest_requests WHERE id=? AND class_id=? LIMIT 1');$q->execute([(int)$guest['id'],$classId]);$gp=$q->fetch();if($gp)$media=['can_audio'=>(int)$gp['can_audio'],'can_video'=>(int)$gp['can_video'],'can_screen_share'=>(int)$gp['can_screen_share'],'can_media'=>(int)$gp['can_media']];}
+ $isTeacher=$user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin');$allowed=(bool)$guest;$permissionRevision='';$media=['can_audio'=>0,'can_video'=>0,'can_screen_share'=>0,'can_media'=>0];
+ if($guest){$q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,permissions_updated_at FROM class_guest_requests WHERE id=? AND class_id=? LIMIT 1');$q->execute([(int)$guest['id'],$classId]);$gp=$q->fetch();if($gp){$media=['can_audio'=>(int)$gp['can_audio'],'can_video'=>(int)$gp['can_video'],'can_screen_share'=>(int)$gp['can_screen_share'],'can_media'=>(int)$gp['can_media']];$permissionRevision=(string)($gp['permissions_updated_at']??'');}}
  if($isTeacher){$allowed=true;$media=['can_audio'=>1,'can_video'=>1,'can_screen_share'=>1,'can_media'=>1];}elseif($user){
   try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0');}catch(Throwable $e){}
-  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
-  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];}
+  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,updated_at FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
+  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];$permissionRevision=(string)$cp['updated_at'];}
   if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();}
  }
  if(!$allowed)throw new RuntimeException('دسترسی شما به این کلاس تأیید نشده است.');
@@ -36,11 +36,9 @@ try{
   $pdo->prepare('UPDATE classes SET realtime_meeting_id=?,updated_at=NOW() WHERE id=?')->execute([$meetingId,$classId]);
  }
  if($isTeacher){
-  $configured=trim((string)(require '/home2/kadad/data.php')['realtimekit_preset']??'');
-  if($configured==='')$configured='group_call_host';
-  $presetName=$configured;
+  $presetName=rtk_ensure_permission_preset($api,$apiToken,1,1,1,true);
  }else{
-  $presetName=rtk_ensure_permission_preset($api,$apiToken,$media['can_audio'],$media['can_video'],$media['can_screen_share']);
+  $presetName=rtk_ensure_permission_preset($api,$apiToken,$media['can_audio'],$media['can_video'],$media['can_screen_share'],false);
  }
  $participantKey=$guest?'kadad-guest-'.$guest['id']:'kadad-user-'.$user['id'];
  $participantName=$guest?(string)$guest['guest_name']:(string)$user['name'];
@@ -50,5 +48,5 @@ try{
  if(!$isTeacher&&!$guest&&$participantId!==''){
   $pdo->prepare('UPDATE class_participants SET updated_at=NOW() WHERE class_id=? AND user_id=?')->execute([$classId,$user['id']]);
  }
- echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
+ echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permission_revision'=>$permissionRevision,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
 }catch(Throwable $e){http_response_code(400);echo json_encode(['ok'=>false,'error'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
