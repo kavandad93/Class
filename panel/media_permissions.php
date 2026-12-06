@@ -26,16 +26,21 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$student) throw new InvalidArgumentException('کاربر در این کلاس حضور ندارد.');
   $allowed=['can_audio'=>(int)$student['can_audio'],'can_video'=>(int)$student['can_video'],'can_screen_share'=>(int)$student['can_screen_share']];
   $allowed[$field]=$value;
-  $apiCfg=rtk_api_config(); [$accountId,$appId,$apiToken]=$apiCfg;
-  $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
-  $preset=rtk_ensure_permission_preset($api,$apiToken,$allowed['can_audio'],$allowed['can_video'],$allowed['can_screen_share']);
-
-  // Find this user's RealtimeKit participant in the class meeting by stable custom participant id.
-  $participants=rtk_request('GET',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants?per_page=100',$apiToken);
-  $rtkId=null;
-  foreach(($participants['data']??[]) as $p){if(is_array($p)&&($p['custom_participant_id']??'')==='kadad-user-'.$uid){$rtkId=(string)$p['id'];break;}}
-  if($rtkId!==null && $rtkId!=='') rtk_request('PATCH',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants/'.rawurlencode($rtkId),$apiToken,['preset_name'=>$preset]);
   $pdo->prepare("UPDATE class_participants SET can_audio=?,can_video=?,can_screen_share=?,updated_at=NOW() WHERE class_id=? AND user_id=?")->execute([$allowed['can_audio'],$allowed['can_video'],$allowed['can_screen_share'],$cid,$uid]);
+
+  // Media permissions are fixed by the preset at token creation. Remove an active
+  // participant so the live client reconnects and receives a token for the new preset.
+  if (!empty($class['realtime_meeting_id'])) {
+   [$accountId,$appId,$apiToken]=rtk_api_config();
+   $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
+   $participants=rtk_request('GET',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants?per_page=100',$apiToken);
+   foreach(($participants['data']??[]) as $p){
+    if(is_array($p)&&($p['custom_participant_id']??'')==='kadad-user-'.$uid&&!empty($p['id'])){
+     rtk_request('DELETE',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants/'.rawurlencode((string)$p['id']),$apiToken);
+     break;
+    }
+   }
+  }
   $success='مجوز «'.($field==='can_audio'?'صدا':($field==='can_video'?'تصویر':'اشتراک صفحه')).' برای «'.$student['name'].'» '.($value?'فعال':'لغو').' شد.';
  }catch(Throwable $e){$error=$e->getMessage();}
 }
