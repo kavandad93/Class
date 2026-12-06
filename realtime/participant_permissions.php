@@ -5,7 +5,7 @@ require_once __DIR__ . '/presets.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $user = require_auth();
-$pdo = db();
+$pdo = db();\ntry { $pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $e) {}
 $classId = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 $targetId = (int)($_POST['user_id'] ?? $_GET['user_id'] ?? 0);
 
@@ -31,7 +31,7 @@ if (!$isManager) {
     exit;
 }
 
-$q = $pdo->prepare("SELECT cp.user_id,u.name,u.email,cp.role,cp.can_audio,cp.can_video,cp.can_screen_share FROM class_participants cp JOIN users u ON u.id=cp.user_id WHERE cp.class_id=? AND cp.user_id=? LIMIT 1");
+$q = $pdo->prepare("SELECT cp.user_id,u.name,u.email,cp.role,cp.can_audio,cp.can_video,cp.can_screen_share,cp.can_media FROM class_participants cp JOIN users u ON u.id=cp.user_id WHERE cp.class_id=? AND cp.user_id=? LIMIT 1");
 $q->execute([$classId, $targetId]);
 $target = $q->fetch();
 if (!$target) {
@@ -62,14 +62,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 try {
     verify_csrf();
     $permission = (string)($_POST['permission'] ?? '');
-    if (!in_array($permission, ['audio', 'video', 'screen_share'], true)) {
+    if (!in_array($permission, ['audio', 'video', 'screen_share', 'media'], true)) {
         throw new InvalidArgumentException('مجوز نامعتبر است');
     }
     $value = !empty($_POST['value']) ? 1 : 0;
     $flags = [
         'audio' => (int)$target['can_audio'],
         'video' => (int)$target['can_video'],
-        'screen_share' => (int)$target['can_screen_share'],
+        'screen_share' => (int)$target['can_screen_share'],\n        'media' => (int)$target['can_media'],
     ];
     $flags[$permission] = $value;
 
