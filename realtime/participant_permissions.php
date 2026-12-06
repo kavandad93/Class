@@ -5,7 +5,8 @@ require_once __DIR__ . '/presets.php';
 
 header('Content-Type: application/json; charset=utf-8');
 $user = require_auth();
-$pdo = db();\ntry { $pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $e) {}
+$pdo = db();
+try { $pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0'); } catch (Throwable $e) {}
 $classId = (int)($_POST['class_id'] ?? $_GET['class_id'] ?? 0);
 $targetId = (int)($_POST['user_id'] ?? $_GET['user_id'] ?? 0);
 
@@ -69,7 +70,8 @@ try {
     $flags = [
         'audio' => (int)$target['can_audio'],
         'video' => (int)$target['can_video'],
-        'screen_share' => (int)$target['can_screen_share'],\n        'media' => (int)$target['can_media'],
+        'screen_share' => (int)$target['can_screen_share'],
+        'media' => (int)$target['can_media'],
     ];
     $flags[$permission] = $value;
 
