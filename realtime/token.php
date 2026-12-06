@@ -22,9 +22,9 @@ try{
  if(!$user){ensure_guest_tables($pdo);$guest=current_guest_request($pdo,$classId);if(!$guest)throw new RuntimeException('درخواست مهمان تأیید نشده یا اعتبار آن تمام شده است.');}
  $isTeacher=$user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin');$allowed=(bool)$guest;$media=['can_audio'=>0,'can_video'=>0,'can_screen_share'=>0,'can_media'=>0];
  if($guest){$q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media FROM class_guest_requests WHERE id=? AND class_id=? LIMIT 1');$q->execute([(int)$guest['id'],$classId]);$gp=$q->fetch();if($gp)$media=['can_audio'=>(int)$gp['can_audio'],'can_video'=>(int)$gp['can_video'],'can_screen_share'=>(int)$gp['can_screen_share'],'can_media'=>(int)$gp['can_media']];}
- if($isTeacher){$allowed=true;$media=['can_audio'=>1,'can_video'=>1,'can_screen_share'=>1];}elseif($user){
-  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
-  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share']];}
+ if($isTeacher){$allowed=true;$media=['can_audio'=>1,'can_video'=>1,'can_screen_share'=>1,'can_media'=>1];}elseif($user){
+  try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN can_media TINYINT(1) NOT NULL DEFAULT 0');}catch(Throwable $e){}\n  $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
+  if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];}
   if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();}
  }
  if(!$allowed)throw new RuntimeException('دسترسی شما به این کلاس تأیید نشده است.');
