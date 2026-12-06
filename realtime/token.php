@@ -27,7 +27,7 @@ try{
   try{$pdo->exec('ALTER TABLE class_participants ADD COLUMN permission_version BIGINT UNSIGNED NOT NULL DEFAULT 1');}catch(Throwable $e){}
   $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share,can_media,permission_version FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
   if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share'],'can_media'=>(int)$cp['can_media']];$permissionRevision=(string)($cp['permission_version']??'1');}
-  if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();}
+  if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();if($allowed)$permissionRevision='1';}
  }
  if(!$allowed)throw new RuntimeException('دسترسی شما به این کلاس تأیید نشده است.');
  [$accountId,$appId,$apiToken]=rtk_api_config();$api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
