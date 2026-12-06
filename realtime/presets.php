@@ -61,8 +61,18 @@ function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allo
 function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen,bool $allowFiles=false): string
 {
     $name=rtk_permission_preset_name($audio,$video,$screen,$allowFiles);
+    if (session_status() === PHP_SESSION_ACTIVE && isset($_SESSION['_rtk_preset_cache'][$name])) {
+        $cachedAt=(int)$_SESSION['_rtk_preset_cache'][$name];
+        if ($cachedAt > time()-900) return $name;
+        unset($_SESSION['_rtk_preset_cache'][$name]);
+    }
     $list=rtk_request('GET',$api.'/presets?per_page=100',$token);
-    foreach(($list['data']??[]) as $p) if(is_array($p)&&strcasecmp((string)($p['name']??''),$name)===0)return $name;
+    foreach(($list['data']??[]) as $p) {
+        if(is_array($p)&&strcasecmp((string)($p['name']??''),$name)===0) {
+            if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['_rtk_preset_cache'][$name]=time();
+            return $name;
+        }
+    }
 
     $body=[
         'config'=>[
@@ -123,6 +133,7 @@ function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $
         ]
     ];
     rtk_request('POST',$api.'/presets',$token,$body);
+    if (session_status() === PHP_SESSION_ACTIVE) $_SESSION['_rtk_preset_cache'][$name]=time();
     return $name;
 }
 
