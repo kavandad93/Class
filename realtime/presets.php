@@ -35,11 +35,11 @@ function rtk_request(string $method, string $url, string $token, ?array $body = 
     return $data;
 }
 
-function rtk_permission_preset_name(int $audio,int $video,int $screen): string { return 'kadad_student_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0'); }
+function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
 
-function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen): string
+function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen,bool $allowFiles=false): string
 {
-    $name=rtk_permission_preset_name($audio,$video,$screen);
+    $name=rtk_permission_preset_name($audio,$video,$screen,$allowFiles);
     $list=rtk_request('GET',$api.'/presets?per_page=100',$token);
     foreach(($list['data']??[]) as $p) if(is_array($p)&&strcasecmp((string)($p['name']??''),$name)===0)return $name;
 
@@ -58,7 +58,7 @@ function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $
         'permissions'=>[
             'chat'=>[
                 'private'=>['can_receive'=>true,'can_send'=>false,'files'=>false,'text'=>false],
-                'public'=>['can_send'=>true,'files'=>false,'text'=>true],
+                'public'=>['can_send'=>true,'files'=>$allowFiles,'text'=>true],
             ],
             'media'=>[
                 'audio'=>['can_produce'=>$audio?'ALLOWED':'NOT_ALLOWED'],
