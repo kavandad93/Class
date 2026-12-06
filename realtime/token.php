@@ -43,8 +43,19 @@ try{
  }
  $participantKey=$guest?'kadad-guest-'.$guest['id']:'kadad-user-'.$user['id'];
  $participantName=$guest?(string)$guest['guest_name']:(string)$user['name'];
- $body=['custom_participant_id'=>$participantKey,'preset_name'=>$presetName,'name'=>$participantName];
- $data=rtk_request('POST',$api.'/meetings/'.rawurlencode($meetingId).'/participants',$apiToken,$body);$token=(string)($data['data']['token']??'');$participantId=(string)($data['data']['id']??'');
+ $participants=rtk_request('GET',$api.'/meetings/'.rawurlencode($meetingId).'/participants?per_page=100',$apiToken);
+ $matches=array_values(array_filter(($participants['data']??[]),static fn($p)=>is_array($p)&&($p['custom_participant_id']??'')===$participantKey&&!empty($p['id'])));
+ $token='';
+ if($matches){
+  foreach($matches as $existing){
+   $updated=rtk_request('PATCH',$api.'/meetings/'.rawurlencode($meetingId).'/participants/'.rawurlencode((string)$existing['id']),$apiToken,['preset_name'=>$presetName,'name'=>$participantName]);
+   if($token===''&&!empty($updated['data']['token']))$token=(string)$updated['data']['token'];
+  }
+ }else{
+  $body=['custom_participant_id'=>$participantKey,'preset_name'=>$presetName,'name'=>$participantName];
+  $created=rtk_request('POST',$api.'/meetings/'.rawurlencode($meetingId).'/participants',$apiToken,$body);
+  $token=(string)($created['data']['token']??'');
+ }
  if($token==='')throw new RuntimeException('توکن RealtimeKit دریافت نشد.');
   echo json_encode(['ok'=>true,'token'=>$token,'meeting_id'=>$meetingId,'permission_revision'=>$permissionRevision,'permissions'=>['audio'=>(bool)$media['can_audio'],'video'=>(bool)$media['can_video'],'screen_share'=>(bool)$media['can_screen_share'],'media'=>(bool)$media['can_media'],'chat'=>true]],JSON_UNESCAPED_UNICODE);
 }catch(Throwable $e){http_response_code(400);echo json_encode(['ok'=>false,'error'=>$e->getMessage()],JSON_UNESCAPED_UNICODE);}
