@@ -40,13 +40,13 @@ function current_guest_request(PDO $pdo, int $classId): ?array
     $guestKey = (string)($_SESSION['guest_key'] ?? '');
     if ($requestId < 1 || $sessionClassId !== $classId || strlen($guestKey) !== 64) return null;
 
-    $q = $pdo->prepare("SELECT r.*,c.room_code,c.status AS class_status,c.expires_at,c.allow_guest
+    $q = $pdo->prepare("SELECT r.*,c.room_code,c.status AS class_status,c.expires_at
                         FROM class_guest_requests r
                         JOIN classes c ON c.id=r.class_id
                         WHERE r.id=? AND r.class_id=? AND r.guest_key_hash=? LIMIT 1");
     $q->execute([$requestId, $classId, hash('sha256', $guestKey)]);
     $row = $q->fetch();
-    if (!$row || $row['status'] !== 'approved' || empty($row['allow_guest'])) return null;
+    if (!$row || $row['status'] !== 'approved') return null;
     if (!in_array($row['class_status'], ['scheduled','active'], true)) return null;
     if ($row['expires_at'] !== null && strtotime((string)$row['expires_at']) <= time()) return null;
     return $row;

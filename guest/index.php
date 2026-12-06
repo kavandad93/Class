@@ -16,12 +16,12 @@ if ($requestId < 1 || $classId < 1 || strlen($guestKey) !== 64) {
     exit;
 }
 
-$q = $pdo->prepare("SELECT r.status,c.room_code,c.allow_guest,c.status AS class_status,c.expires_at
+$q = $pdo->prepare("SELECT r.status,c.room_code,c.status AS class_status,c.expires_at
     FROM class_guest_requests r JOIN classes c ON c.id=r.class_id
     WHERE r.id=? AND r.class_id=? AND r.guest_key_hash=? LIMIT 1");
 $q->execute([$requestId,$classId,hash('sha256',$guestKey)]);
 $r = $q->fetch();
-if (!$r || empty($r['allow_guest']) ||
+if (!$r ||
     !in_array($r['class_status'],['scheduled','active'],true) ||
     ($r['expires_at'] !== null && strtotime((string)$r['expires_at']) <= time())) {
     echo json_encode(['ok'=>false,'status'=>'closed'], JSON_UNESCAPED_UNICODE);
