@@ -35,7 +35,7 @@ function rtk_request(string $method, string $url, string $token, ?array $body = 
     return $data;
 }
 
-function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
+function rtk_permission_preset_name(int $audio,int $video,int $screen,bool $allowFiles=false): string { return 'kadad_member_v2_'.($audio?'a1':'a0').'_'.($video?'v1':'v0').'_'.($screen?'s1':'s0').'_'.($allowFiles?'f1':'f0'); }
 
 function rtk_ensure_permission_preset(string $api,string $token,int $audio,int $video,int $screen,bool $allowFiles=false): string
 {
