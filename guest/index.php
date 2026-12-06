@@ -28,5 +28,5 @@ if (!$r ||
     exit;
 }
 echo json_encode(['ok'=>true,'status'=>$r['status'],
-    'redirect'=>$r['status']==='approved'?'/realtime/?code='.rawurlencode((string)$r['room_code']):null],
+    'redirect'=>$r['status']==='approved'?'/join/?code='.rawurlencode((string)$r['room_code']).'&enter=1':null],
     JSON_UNESCAPED_UNICODE);

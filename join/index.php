@@ -6,14 +6,15 @@ $pdo=db(); ensure_guest_tables($pdo);
 $code=strtoupper(trim((string)($_POST['code']??$_GET['code']??'')));
 $enter=isset($_GET['enter'])&&$_GET['enter']==='1';
 $error=null;$info=null;$class=null;$user=current_user();$canEnterLive=false;
-$guestPending=false;$guestRejected=false;$showChoice=false;
+$guestPending=false;$guestRejected=false;$showChoice=false;$guest=null;
 if($code!==''){
  if(!preg_match('/^[A-Z0-9]{4,32}$/',$code))$error='کد کلاس معتبر نیست.';
  else{$q=$pdo->prepare('SELECT c.*,u.name AS teacher_name FROM classes c JOIN users u ON u.id=c.teacher_id WHERE c.room_code=? LIMIT 1');$q->execute([$code]);$class=$q->fetch();if(!$class)$error='کلاسی با این کد پیدا نشد.';}
  if($class&&!$error){if($class['expires_at']!==null&&strtotime((string)$class['expires_at'])<=time()){$pdo->prepare("UPDATE classes SET status='expired' WHERE id=? AND status IN ('scheduled','active')")->execute([(int)$class['id']]);$error='زمان ورود به این کلاس تمام شده است.';}elseif(!in_array($class['status'],['scheduled','active'],true))$error='این کلاس دیگر قابل ورود نیست.';}
 }
+if(!$user&&isset($_GET['exit_guest'])&&$_GET['exit_guest']==='1'){unset($_SESSION['guest_request_id'],$_SESSION['guest_class_id'],$_SESSION['guest_key'],$_SESSION['guest_request_created_at']);redirect('/join/?code='.rawurlencode($code));}
 if($class&&!$error&&!$user&&(int)($_SESSION['guest_class_id']??0)===(int)$class['id']&&(int)($_SESSION['guest_request_id']??0)>0){
- $q=$pdo->prepare('SELECT status FROM class_guest_requests WHERE id=? AND class_id=? AND guest_key_hash=? LIMIT 1');$q->execute([(int)$_SESSION['guest_request_id'],(int)$class['id'],hash('sha256',(string)($_SESSION['guest_key']??''))]);$state=$q->fetchColumn();$guestPending=$state==='pending';$guestRejected=$state==='rejected';if($guestPending)$info='درخواست ورود ارسال شده؛ منتظر تأیید مدرس بمان.';if($guestRejected)$info='درخواست قبلی رد شد؛ در صورت تمایل می‌توانی دوباره درخواست بدهی.';if($state==='approved')redirect('/realtime/?code='.rawurlencode($code));
+ $q=$pdo->prepare('SELECT status FROM class_guest_requests WHERE id=? AND class_id=? AND guest_key_hash=? LIMIT 1');$q->execute([(int)$_SESSION['guest_request_id'],(int)$class['id'],hash('sha256',(string)($_SESSION['guest_key']??''))]);$state=$q->fetchColumn();$guestPending=$state==='pending';$guestRejected=$state==='rejected';if($guestPending)$info='درخواست ورود ارسال شده؛ منتظر تأیید مدرس بمان.';if($guestRejected)$info='درخواست قبلی رد شد؛ در صورت تمایل می‌توانی دوباره درخواست بدهی.';if($state==='approved'){if(!$enter)redirect('/join/?code='.rawurlencode($code).'&enter=1');$guest=current_guest_request($pdo,(int)$class['id']);}
 }
 if($class&&!$error&&$_SERVER['REQUEST_METHOD']==='POST'){
  try{verify_csrf();$mode=(string)($_POST['join_mode']??'');
@@ -35,6 +36,7 @@ if($class&&!$error&&$_SERVER['REQUEST_METHOD']==='POST'){
   }
  }catch(Throwable $e){$error=$e instanceof InvalidArgumentException?$e->getMessage():'ارسال درخواست ورود انجام نشد.';}
 }
+if($class&&!$error&&!$user){$guest=current_guest_request($pdo,(int)$class['id']);if($guest)$canEnterLive=true;if($enter&&!$canEnterLive){$error='درخواست مهمان تأیید نشده یا اعتبار آن تمام شده است.';$enter=false;}}
 if($class&&!$error&&$user){
  $isTeacher=(int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin';
  if($isTeacher)$canEnterLive=true;
@@ -79,7 +81,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
 <script src="https://cdn.jsdelivr.net/npm/@cloudflare/realtimekit@latest/dist/browser.js"></script>
 <script>
 (async()=>{
- const classId=<?= (int)$class['id'] ?>, currentUserId=<?= (int)$user['id'] ?>, isManager=<?= ((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin')?'true':'false' ?>, csrf=<?= json_encode(csrf_token(),JSON_UNESCAPED_UNICODE) ?>, grid=document.getElementById('videoGrid'), people=document.getElementById('participants'), status=document.getElementById('status'); let meeting=null;
+ const classId=<?= (int)$class['id'] ?>, currentUserId=<?= (int)($user['id']??0) ?>, isManager=<?= ($user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin'))?'true':'false' ?>, csrf=<?= json_encode(csrf_token(),JSON_UNESCAPED_UNICODE) ?>, grid=document.getElementById('videoGrid'), people=document.getElementById('participants'), status=document.getElementById('status'); let meeting=null;
  const esc=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m])); const initial=s=>String(s||'?').trim().charAt(0)||'?'; const setStatus=s=>status.textContent=s;
  function tile(id,name,local,screen=false){let key=screen?'screen-'+id:id;let el=document.querySelector('[data-peer="'+CSS.escape(key)+'"]');if(!el){el=document.createElement('div');el.className='tile'+(screen?' screen-tile':'');el.dataset.peer=key;el.innerHTML='<div class="avatar">'+esc(initial(name))+'</div><video autoplay playsinline'+(local?' muted':'')+'></video><div class="name">'+esc(name)+(screen?' (صفحه)':(local?' · شما':''))+'</div>';grid.appendChild(el)}return el}
  function trackArray(value){if(!value)return[];if(Array.isArray(value))return value.filter(Boolean);if(value instanceof MediaStreamTrack)return[value];if(typeof value==='object')return [value.videoTrack,value.video,value.track].filter(Boolean);return[]}
@@ -102,7 +104,7 @@ function h(string $v):string{return htmlspecialchars($v,ENT_QUOTES,'UTF-8');}
  const speakerSelect=document.getElementById('speakerDevices');
  async function loadSpeakers(){try{const speakers=await meeting.self.getSpeakerDevices();speakerSelect.innerHTML=speakers.map(x=>'<option value="'+esc(x.deviceId)+'">'+esc(x.label||'خروجی صدا')+'</option>').join('');const current=await meeting.self.getCurrentDevices();if(current?.speaker?.deviceId){speakerSelect.value=current.speaker.deviceId;window.__kadadSpeakerId=current.speaker.deviceId;applyOutputSink()}}catch(e){speakerSelect.innerHTML='<option value="">خروجی پیش‌فرض دستگاه</option>'}}
  speakerSelect.onchange=async()=>{const id=speakerSelect.value;if(!id)return;try{const speakers=await meeting.self.getSpeakerDevices();const device=speakers.find(x=>x.deviceId===id);if(device){await meeting.self.setDevice(device);window.__kadadSpeakerId=id;applyOutputSink();setStatus('خروجی صدای کلاس تغییر کرد')}}catch(e){setStatus('مرورگر اجازه تغییر خروجی صدا را نداد')}};
- document.getElementById('mic').onclick=toggleAudio;document.getElementById('cam').onclick=toggleVideo;document.getElementById('screen').onclick=async()=>{try{if(meeting.self.screenShareEnabled)await meeting.self.disableScreenShare();else await meeting.self.enableScreenShare();render()}catch(e){setStatus('اشتراک صفحه در این مرورگر در دسترس نیست.')}};document.getElementById('leave').onclick=async()=>{try{await meeting.leave()}finally{location.href='/join/?code='+encodeURIComponent('<?=h($code)?>')}};document.getElementById('fsBtn').onclick=()=>document.documentElement.requestFullscreen?.();
+ document.getElementById('mic').onclick=toggleAudio;document.getElementById('cam').onclick=toggleVideo;document.getElementById('screen').onclick=async()=>{try{if(meeting.self.screenShareEnabled)await meeting.self.disableScreenShare();else await meeting.self.enableScreenShare();render()}catch(e){setStatus('اشتراک صفحه در این مرورگر در دسترس نیست.')}};document.getElementById('leave').onclick=async()=>{try{await meeting.leave()}finally{location.href=<?=json_encode($user?('/join/?code='.$code):('/join/?code='.$code.'&exit_guest=1'),JSON_UNESCAPED_UNICODE)?>}};document.getElementById('fsBtn').onclick=()=>document.documentElement.requestFullscreen?.();
  document.getElementById('settings').onclick=async()=>{const m=document.getElementById('settingsModal');m.style.display='grid';const a=await meeting.self.getAudioDevices(),v=await meeting.self.getVideoDevices();document.getElementById('audioDevices').innerHTML=a.map(x=>'<option value="'+esc(x.deviceId)+'">'+esc(x.label||'میکروفون')+'</option>').join('');document.getElementById('videoDevices').innerHTML=v.map(x=>'<option value="'+esc(x.deviceId)+'">'+esc(x.label||'دوربین')+'</option>').join('');await loadSpeakers()};document.getElementById('closeSettings').onclick=()=>document.getElementById('settingsModal').style.display='none';
  <?php if (!isset($class['show_chat']) || $class['show_chat']): ?>
  const sendChat=async input=>{const msg=input.value.trim();if(!msg)return;const fd=new FormData();fd.append('class_id',classId);fd.append('message',msg);fd.append('_csrf',csrf);const r=await fetch('/room/chat.php',{method:'POST',body:fd,credentials:'same-origin'});if(r.ok){input.value='';await loadChat()}};
