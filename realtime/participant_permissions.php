@@ -32,8 +32,8 @@ try{
   $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
   $preset=rtk_ensure_permission_preset($api,$apiToken,$flags['audio'],$flags['video'],$flags['screen_share'],false);
   $rtkKey='kadad-'.($guest?'guest-':'user-').$targetId;
-  $list=rtk_request('GET',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants?per_page=100',$apiToken);
-  foreach(($list['data']??[]) as $p){
+  $matches=rtk_find_meeting_participants($api,$apiToken,(string)$class['realtime_meeting_id'],$rtkKey);
+  foreach($matches as $p){
    if(is_array($p)&&($p['custom_participant_id']??'')===$rtkKey&&!empty($p['id'])){
     rtk_request('PATCH',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants/'.rawurlencode((string)$p['id']),$apiToken,['preset_name'=>$preset]);
    }
