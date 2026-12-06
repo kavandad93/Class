@@ -28,22 +28,18 @@ if($_SERVER['REQUEST_METHOD']==='POST'){
   if(!$student) throw new InvalidArgumentException('کاربر در این کلاس حضور ندارد.');
   $allowed=['can_audio'=>(int)$student['can_audio'],'can_video'=>(int)$student['can_video'],'can_screen_share'=>(int)$student['can_screen_share'],'can_media'=>(int)$student['can_media']];
   $allowed[$field]=$value;
+  $pdo->beginTransaction();
   $pdo->prepare("UPDATE class_participants SET can_audio=?,can_video=?,can_screen_share=?,can_media=?,updated_at=NOW(),permission_version=permission_version+1 WHERE class_id=? AND user_id=?")->execute([$allowed['can_audio'],$allowed['can_video'],$allowed['can_screen_share'],$allowed['can_media'],$cid,$uid]);
-
   if (!empty($class['realtime_meeting_id'])) {
    [$accountId,$appId,$apiToken]=rtk_api_config();
    $api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
    $preset=rtk_ensure_permission_preset($api,$apiToken,$allowed['can_audio'],$allowed['can_video'],$allowed['can_screen_share'],false);
-   $participants=rtk_find_meeting_participants($api,$apiToken,(string)$class['realtime_meeting_id'],'kadad-user-'.$uid);
-   foreach($participants as $p){
-    if(is_array($p)&&($p['custom_participant_id']??'')==='kadad-user-'.$uid&&!empty($p['id'])){
-     rtk_request('PATCH',$api.'/meetings/'.rawurlencode((string)$class['realtime_meeting_id']).'/participants/'.rawurlencode((string)$p['id']),$apiToken,['preset_name'=>$preset]);
-    }
-   }
+   rtk_apply_participant_preset($api,$apiToken,(string)$class['realtime_meeting_id'],'kadad-user-'.$uid,$preset);
   }
+  $pdo->commit();
   $label=['can_audio'=>'صدا','can_video'=>'تصویر','can_screen_share'=>'اشتراک صفحه','can_media'=>'مدیای کلاس'][$field];
   $success='مجوز «'.$label.'» برای «'.$student['name'].'» '.($value?'فعال':'لغو').' شد.';
- }catch(Throwable $e){$error=$e->getMessage();}
+ }catch(Throwable $e){if($pdo->inTransaction())$pdo->rollBack();$error=$e->getMessage();}
 }
 
 $q=$pdo->prepare("SELECT cp.user_id,u.name,u.email,cp.can_audio,cp.can_video,cp.can_screen_share,cp.can_media,cp.joined_at FROM class_participants cp JOIN users u ON u.id=cp.user_id WHERE cp.class_id=? AND cp.role='student' ORDER BY u.name");$q->execute([$cid]);$students=$q->fetchAll();

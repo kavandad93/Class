@@ -48,6 +48,7 @@ try{
  if($matches){
   foreach($matches as $existing){
    $updated=rtk_request('PATCH',$api.'/meetings/'.rawurlencode($meetingId).'/participants/'.rawurlencode((string)$existing['id']),$apiToken,['preset_name'=>$presetName,'name'=>$participantName]);
+   if((string)($updated['data']['preset_name']??'')!==$presetName)throw new RuntimeException('Cloudflare مجوزهای جدید را برای شرکت‌کننده تأیید نکرد.');
    if($token===''&&!empty($updated['data']['token']))$token=(string)$updated['data']['token'];
   }
  }else{
