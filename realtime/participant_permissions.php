@@ -24,7 +24,7 @@ try{
  $flags=['audio'=>(int)$target['can_audio'],'video'=>(int)$target['can_video'],'screen_share'=>(int)$target['can_screen_share'],'media'=>(int)$target['can_media']];$flags[$permission]=!empty($_POST['value'])?1:0;
  if($guest){$pdo->prepare('UPDATE class_guest_requests SET can_audio=?,can_video=?,can_screen_share=?,can_media=?,permissions_updated_at=NOW() WHERE id=? AND class_id=?')->execute([$flags['audio'],$flags['video'],$flags['screen_share'],$flags['media'],$targetId,$classId]);}
  else{$pdo->prepare('UPDATE class_participants SET can_audio=?,can_video=?,can_screen_share=?,can_media=?,updated_at=NOW() WHERE class_id=? AND user_id=?')->execute([$flags['audio'],$flags['video'],$flags['screen_share'],$flags['media'],$classId,$targetId]);}
- if($permission!=='media'&&!empty($class['realtime_meeting_id'])){
+ if(!empty($class['realtime_meeting_id'])){
   // RealtimeKit applies media permissions from the participant preset at token creation.
   // Revoke the old participant so the client reconnects and receives a token with the new preset.
   [$accountId,$appId,$apiToken]=rtk_api_config();$api='https://api.cloudflare.com/client/v4/accounts/'.rawurlencode($accountId).'/realtime/kit/'.rawurlencode($appId);
