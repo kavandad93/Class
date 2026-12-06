@@ -21,7 +21,7 @@ try{
  if(!in_array($class['status'],['scheduled','active'],true))throw new RuntimeException('این کلاس قابل ورود نیست.');
  if(!$user){ensure_guest_tables($pdo);$guest=current_guest_request($pdo,$classId);if(!$guest)throw new RuntimeException('درخواست مهمان تأیید نشده یا اعتبار آن تمام شده است.');}
  $isTeacher=$user&&((int)$class['teacher_id']===(int)$user['id']||$user['role']==='admin');$allowed=(bool)$guest;$media=$guest?['can_audio'=>1,'can_video'=>1,'can_screen_share'=>0]:['can_audio'=>0,'can_video'=>0,'can_screen_share'=>0];
- if($isTeacher){$allowed=true;}elseif($user){
+ if($isTeacher){$allowed=true;$media=['can_audio'=>1,'can_video'=>1,'can_screen_share'=>1];}elseif($user){
   $q=$pdo->prepare('SELECT can_audio,can_video,can_screen_share FROM class_participants WHERE class_id=? AND user_id=? AND left_at IS NULL LIMIT 1');$q->execute([$classId,$user['id']]);$cp=$q->fetch();
   if($cp){$allowed=true;$media=['can_audio'=>(int)$cp['can_audio'],'can_video'=>(int)$cp['can_video'],'can_screen_share'=>(int)$cp['can_screen_share']];}
   if(!$allowed&&(bool)$pdo->query("SHOW TABLES LIKE 'class_allowed_users'")->fetch()){$q=$pdo->prepare('SELECT 1 FROM class_allowed_users WHERE class_id=? AND user_id=? LIMIT 1');$q->execute([$classId,$user['id']]);$allowed=(bool)$q->fetchColumn();}
