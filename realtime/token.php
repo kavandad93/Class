@@ -43,8 +43,7 @@ try{
  }
  $participantKey=$guest?'kadad-guest-'.$guest['id']:'kadad-user-'.$user['id'];
  $participantName=$guest?(string)$guest['guest_name']:(string)$user['name'];
- $participants=rtk_request('GET',$api.'/meetings/'.rawurlencode($meetingId).'/participants?per_page=100',$apiToken);
- $matches=array_values(array_filter(($participants['data']??[]),static fn($p)=>is_array($p)&&($p['custom_participant_id']??'')===$participantKey&&!empty($p['id'])));
+ $matches=rtk_find_meeting_participants($api,$apiToken,$meetingId,$participantKey);
  $token='';
  if($matches){
   foreach($matches as $existing){
